@@ -1,0 +1,25 @@
+========================================
+           Tindahan ni Ante             
+        Mini Sari-Sari Store            
+          OFFICIAL RECEIPT              
+========================================
+
+Transaction ID : TXN-0001
+Date           : Aug 2, 2026 5:03:01 PM
+Cashier        : Sharmaine
+Customer       : Indat
+----------------------------------------
+Item Description          Qty     Total 
+----------------------------------------
+Dried Mangoes (200g)     x1   ₱180.00
+----------------------------------------
+Subtotal       : ₱180.00
+Senior Citizen (20%) : -₱36.00
+TOTAL DUE      : ₱144.00
+----------------------------------------
+Amount Paid    : ₱987.00
+Change         : ₱843.00
+========================================
+  Salamat po! Balik po kayo!
+Thank you for shopping at Tindahan ni Ante.
+========================================

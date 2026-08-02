@@ -114,6 +114,7 @@ var orderItemsTable    = document.getElementById("order-items-table");
 var orderItemsBody     = document.getElementById("order-items-body");
 var noOrderItems       = document.getElementById("no-order-items");
 var inputCustomer      = document.getElementById("input-customer");
+var inputCashierName   = document.getElementById("input-cashier-name");
 var displaySubtotal    = document.getElementById("display-subtotal");
 var discountRow        = document.getElementById("discount-row");
 var displayDiscount    = document.getElementById("display-discount");
@@ -130,9 +131,14 @@ var transactionTableBody = document.getElementById("transaction-table-body");
 var noTransactionsMsg    = document.getElementById("no-transactions-msg");
 
 // Receipt
-var receiptOverlay  = document.getElementById("receipt-overlay");
-var receiptContent  = document.getElementById("receipt-content");
-var btnCloseReceipt = document.getElementById("btn-close-receipt");
+var receiptOverlay     = document.getElementById("receipt-overlay");
+var receiptContent     = document.getElementById("receipt-content");
+var btnCloseReceipt    = document.getElementById("btn-close-receipt");
+var btnModalX          = document.getElementById("btn-modal-x");
+var btnDownloadReceipt = document.getElementById("btn-download-receipt");
+var selectDiscount     = document.getElementById("select-discount");
+var displayDiscountLabel = document.getElementById("display-discount-label");
+var currentReceiptTxn  = null;
 
 // ==================== HELPER FUNCTIONS ====================
 
@@ -680,6 +686,36 @@ function renderCurrentOrder() {
     }
 }
 
+// ==================== DISCOUNT HELPER ====================
+function getDiscountInfo(subtotal) {
+    var discType = selectDiscount ? selectDiscount.value : "none";
+    var discountPercent = 0;
+    var label = "Discount";
+
+    if (discType === "senior") {
+        discountPercent = 0.20;
+        label = "Senior Citizen (20%)";
+    } else if (discType === "pwd") {
+        discountPercent = 0.20;
+        label = "PWD (20%)";
+    } else if (discType === "auto") {
+        if (subtotal >= 10000) {
+            discountPercent = 0.10;
+            label = "Bulk Order (10%)";
+        }
+    } else if (subtotal >= 10000) {
+        discountPercent = 0.10;
+        label = "Bulk Order (10%)";
+    }
+
+    var amount = subtotal * discountPercent;
+    return {
+        percent: discountPercent,
+        amount: amount,
+        label: label
+    };
+}
+
 // ==================== CALCULATE TOTALS ====================
 function calculateTotals() {
     if (currentOrder.length === 0) {
@@ -696,13 +732,13 @@ function calculateTotals() {
         subtotal += currentOrder[i].unit_price * currentOrder[i].quantity;
     }
 
-    var discount = 0;
-    var total    = subtotal;
+    var discInfo = getDiscountInfo(subtotal);
+    var discount = discInfo.amount;
+    var total    = subtotal - discount;
 
-    if (subtotal > 1000) {
-        discount = subtotal * 0.10;
-        total    = subtotal - discount;
+    if (discount > 0) {
         discountRow.style.display = "flex";
+        if (displayDiscountLabel) displayDiscountLabel.textContent = discInfo.label;
         displayDiscount.textContent = "-" + formatCurrency(discount);
     } else {
         discountRow.style.display = "none";
@@ -751,12 +787,9 @@ function processSale() {
         totalItemsCount += currentOrder[j].quantity;
     }
 
-    var discount = 0;
-    var total    = subtotal;
-    if (subtotal > 1000) {
-        discount = subtotal * 0.10;
-        total    = subtotal - discount;
-    }
+    var discInfo = getDiscountInfo(subtotal);
+    var discount = discInfo.amount;
+    var total    = subtotal - discount;
 
     var payment = parseFloat(inputPayment.value);
     if (isNaN(payment) || payment <= 0) {
@@ -773,6 +806,8 @@ function processSale() {
 
     var customerName = inputCustomer.value.trim();
     if (customerName === "") customerName = "Walk-in Customer";
+
+    var cashierName = (inputCashierName && inputCashierName.value.trim()) ? inputCashierName.value.trim() : "Ante";
 
     var purchasedItemsCopy = [];
     for (var k = 0; k < currentOrder.length; k++) {
@@ -792,11 +827,13 @@ function processSale() {
     var transaction = {
         transaction_id:    generateTransactionId(),
         date:              new Date(),
+        cashier_name:      cashierName,
         customer_name:     customerName,
         items:             purchasedItemsCopy,
         total_items_count: totalItemsCount,
         subtotal:          subtotal,
         discount:          discount,
+        discount_label:    discInfo.label,
         total:             total,
         amount_paid:       payment,
         change_given:      change
@@ -821,6 +858,7 @@ function processSale() {
 // ==================== CLEAR FORM ====================
 function clearForm() {
     currentOrder = [];
+    if (selectDiscount) selectDiscount.value = "none";
     inputCustomer.value        = "";
     inputPayment.value         = "";
     displaySubtotal.textContent = "\u20B10.00";
@@ -907,6 +945,7 @@ function renderTransactions() {
         var cells = [
             txn.transaction_id,
             formatDate(txn.date),
+            txn.cashier_name || "Ante",
             txn.customer_name,
             itemsSummary,
             txn.total_items_count,
@@ -920,14 +959,14 @@ function renderTransactions() {
         for (var c = 0; c < cells.length; c++) {
             var td = document.createElement("td");
             td.textContent = cells[c];
-            if (c === 3) {
+            if (c === 4) {
                 var fullList = [];
                 for (var n = 0; n < txn.items.length; n++) {
                     fullList.push(txn.items[n].product_name + " (x" + txn.items[n].quantity + ")");
                 }
                 td.title = fullList.join(", ");
             }
-            if (c === 7) td.style.fontWeight = "700";
+            if (c === 8) td.style.fontWeight = "700";
             row.appendChild(td);
         }
 
@@ -980,6 +1019,7 @@ function renderRecentTransactions() {
 
 // ==================== SHOW RECEIPT ====================
 function showReceipt(txn) {
+    currentReceiptTxn = txn;
     var html = "";
 
     html += '<img src="logo.png" alt="Logo" class="receipt-logo">';
@@ -992,6 +1032,7 @@ function showReceipt(txn) {
     html += '<div class="receipt-details">';
     html += '  <div class="receipt-row"><span>Txn ID:</span><span>' + txn.transaction_id + '</span></div>';
     html += '  <div class="receipt-row"><span>Date:</span><span>' + formatDate(txn.date) + '</span></div>';
+    html += '  <div class="receipt-row"><span>Cashier:</span><span>' + (txn.cashier_name || 'Ante') + '</span></div>';
     html += '  <div class="receipt-row"><span>Customer:</span><span>' + txn.customer_name + '</span></div>';
     html += '</div>';
 
@@ -1018,7 +1059,8 @@ function showReceipt(txn) {
     html += '<div class="receipt-details">';
     html += '  <div class="receipt-row"><span>Subtotal:</span><span>' + formatCurrency(txn.subtotal) + '</span></div>';
     if (txn.discount > 0) {
-        html += '  <div class="receipt-row"><span>Discount (10%):</span><span>-' + formatCurrency(txn.discount) + '</span></div>';
+        var discLabel = txn.discount_label || "Discount";
+        html += '  <div class="receipt-row"><span>' + discLabel + ':</span><span>-' + formatCurrency(txn.discount) + '</span></div>';
     }
     html += '  <div class="receipt-row total-row"><span>TOTAL DUE:</span><span>' + formatCurrency(txn.total) + '</span></div>';
     html += '</div>';
@@ -1041,6 +1083,58 @@ function showReceipt(txn) {
 function closeReceipt() {
     receiptOverlay.style.display = "none";
     receiptContent.innerHTML     = "";
+}
+
+function downloadReceipt() {
+    if (!currentReceiptTxn) return;
+    var txn = currentReceiptTxn;
+    var text = "";
+    text += "========================================\n";
+    text += "           Tindahan ni Ante             \n";
+    text += "        Mini Sari-Sari Store            \n";
+    text += "          OFFICIAL RECEIPT              \n";
+    text += "========================================\n\n";
+    text += "Transaction ID : " + txn.transaction_id + "\n";
+    text += "Date           : " + formatDate(txn.date) + "\n";
+    text += "Cashier        : " + (txn.cashier_name || "Ante") + "\n";
+    text += "Customer       : " + txn.customer_name + "\n";
+    text += "----------------------------------------\n";
+    text += "Item Description          Qty     Total \n";
+    text += "----------------------------------------\n";
+
+    for (var i = 0; i < txn.items.length; i++) {
+        var item = txn.items[i];
+        var name = item.product_name;
+        if (name.length > 24) name = name.substring(0, 21) + "...";
+        while (name.length < 25) name += " ";
+        var qtyStr = "x" + item.quantity;
+        while (qtyStr.length < 5) qtyStr += " ";
+        var priceStr = formatCurrency(item.subtotal);
+        text += name + qtyStr + priceStr + "\n";
+    }
+
+    text += "----------------------------------------\n";
+    text += "Subtotal       : " + formatCurrency(txn.subtotal) + "\n";
+    if (txn.discount > 0) {
+        var discLbl = txn.discount_label || "Discount";
+        text += discLbl + " : -" + formatCurrency(txn.discount) + "\n";
+    }
+    text += "TOTAL DUE      : " + formatCurrency(txn.total) + "\n";
+    text += "----------------------------------------\n";
+    text += "Amount Paid    : " + formatCurrency(txn.amount_paid) + "\n";
+    text += "Change         : " + formatCurrency(txn.change_given) + "\n";
+    text += "========================================\n";
+    text += "  Salamat po! Balik po kayo!\n";
+    text += "Thank you for shopping at Tindahan ni Ante.\n";
+    text += "========================================\n";
+
+    var blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+    var link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "Receipt_" + txn.transaction_id + ".txt";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
 }
 
 // ==================== VIEW TOGGLE ====================
@@ -1104,11 +1198,14 @@ viewListBtn.addEventListener("click", showListView);
 
 cashierSearch.addEventListener("input", renderCashierProducts);
 
+if (selectDiscount) selectDiscount.addEventListener("change", calculateTotals);
 inputPayment.addEventListener("input", calculateTotals);
 
 btnProcessSale.addEventListener("click", processSale);
 btnClearForm.addEventListener("click", clearForm);
 btnCloseReceipt.addEventListener("click", closeReceipt);
+if (btnModalX) btnModalX.addEventListener("click", closeReceipt);
+if (btnDownloadReceipt) btnDownloadReceipt.addEventListener("click", downloadReceipt);
 
 receiptOverlay.addEventListener("click", function (e) {
     if (e.target === receiptOverlay) closeReceipt();
